@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>坦克大战 - Tank Battle</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    user-select: none;
+  }
+  .game-wrapper {
+    background: #16213e;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(0,0,0,0.5), 0 0 20px rgba(0,150,255,0.1);
+  }
+  .game-container { display: flex; gap: 20px; align-items: flex-start; }
+  canvas#gameCanvas {
+    border: 3px solid #0f3460;
+    border-radius: 6px;
+    display: block;
+    background: #000;
+  }
+  .panel {
+    background: #0f3460;
+    padding: 16px 20px;
+    border-radius: 8px;
+    color: #e0e0e0;
+    min-width: 160px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel h2 {
+    font-size: 18px;
+    text-align: center;
+    color: #f0c040;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px rgba(240,192,64,0.3);
+  }
+  .panel-section { margin-bottom: 4px; }
+  .panel-section label {
+    font-size: 12px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .panel-section .value {
+    font-size: 24px;
+    font-weight: bold;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+  .panel-section .value.danger { color: #e74c3c; }
+  .panel-section .value.warning { color: #f39c12; }
+  .lives-display { display: flex; gap: 4px; font-size: 20px; }
+  .controls-info {
+    font-size: 11px;
+    color: #888;
+    line-height: 1.6;
+    border-top: 1px solid #1a3a6a;
+    padding-top: 10px;
+  }
+  .controls-info kbd {
+    background: #1a3a6a;
+    padding: 1px 6px;
+    border-radius: 3px;
+    color: #ccc;
+    font-size: 10px;
+  }
+  .controls-info .highlight { color: #f0c040; }
+  #gameOverOverlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0,0,0,0.75);
+    border-radius: 6px;
+    z-index: 10;
+  }
+  #gameOverOverlay.show { display: flex; }
+  #gameOverOverlay h1 {
+    font-size: 42px;
+    color: #e74c3c;
+    text-shadow: 0 0 20px rgba(231,76,60,0.5);
+    margin-bottom: 8px;
+  }
+  #gameOverOverlay h1.win { color: #2ecc71; text-shadow: 0 0 20px rgba(46,204,113,0.5); }
+  #gameOverOverlay p {
+    color: #ccc;
+    font-size: 16px;
+    margin-bottom: 20px;
+  }
+  #gameOverOverlay button {
+    padding: 10px 32px;
+    font-size: 16px;
+    border: none;
+    border-radius: 6px;
+    background: #e74c3c;
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  #gameOverOverlay button:hover { background: #c0392b; }
+  #gameOverOverlay .subtext {
+    font-size: 12px;
+    color: #666;
+    margin-top: 12px;
+  }
+  .canvas-wrapper {
+    position: relative;
+    display: inline-block;
+  }
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 0 4px;
+  }
+  .status-bar .level-info {
+    color: #f0c040;
+    font-size: 14px;
+    font-weight: bold;
+  }
+  .status-bar .enemy-count {
+    color: #e74c3c;
+    font-size: 14px;
+  }
+  @media (max-width: 780px) {
+    .game-container { flex-direction: column; align-items: center; }
+    .panel { min-width: auto; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+    .panel h2 { width: 100%; }
+    .controls-info { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <div class="game-container">
+    <div>
+      <div class="status-bar">
+        <span class="level-info" id="levelDisplay">LEVEL 1</span>
+        <span class="enemy-count" id="enemyDisplay">ENEMIES: 0</span>
+      </div>
+      <div class="canvas-wrapper">
+        <canvas id="gameCanvas" width="650" height="650"></canvas>
+        <div id="gameOverOverlay">
+          <h1 id="overlayTitle">GAME OVER</h1>
+          <p id="overlayScore">Score: 0</p>
+          <button id="restartBtn">重新开始</button>
+          <p class="subtext">按 R 键重新开始</p>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>⚔ 坦克大战</h2>
+      <div class="panel-section">
+        <label>得分</label>
+        <div class="value" id="scoreDisplay">0</div>
+      </div>
+      <div class="panel-section">
+        <label>生命</label>
+        <div class="lives-display" id="livesDisplay">❤❤❤</div>
+      </div>
+      <div class="panel-section">
+        <label>阶段</label>
+        <div class="value warning" id="stageDisplay">1</div>
+      </div>
+      <div class="panel-section">
+        <label>剩余敌人</label>
+        <div class="value danger" id="remainingDisplay">20</div>
+      </div>
+      <div class="controls-info">
+        <span class="highlight">操作说明</span><br>
+        <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> 移动<br>
+        <kbd>空格</kbd> / <kbd>J</kbd> 射击<br>
+        <kbd>R</kbd> 重新开始<br>
+        <kbd>P</kbd> 暂停
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  TANK BATTLE — Classic Battle City-style game
+// ============================================================
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Grid constants
+const CELL = 25;
+const COLS = 26;
+const ROWS = 26;
+const PLAY_W = COLS * CELL;   // 650
+const PLAY_H = ROWS * CELL;   // 650
+
+// Tile types
+const T = { EMPTY:0, BRICK:1, STEEL:2, BASE:3, WATER:4, GRASS:5, ICE:6 };
+
+// ============================================================
+//  LEVEL DATA (26x26)
+// ============================================================
+const LEVELS = [
+  // Level 1
+  [
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,1,1,0,0,1,1,0,0,0,0,1,1,0,0,1,1,0,0,1,1],
+    [0,0,1,1,0,0,1,1,0,0,1,1,0,0,0,0,1,1,0,0,1,1,0,0,1,1],
+    [0,0,1,1,0,0,1,1,0,0,1,1,0,0,0,0,1,1,0,0,1,1,0,0,1,1],
+    [0,0,1,1,0,0,1,1,0,0,1,1,0,0,0,0,1,1,0,0,1,1,0,0,1,1],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,0,0,1,1,0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,1],
+    [0,0,1,1,0,0,0,0,1,1,0,0,2,2,2,2,0,0,1,1,0,0,0,0,1,1],
+    [0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0],
+    [0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
+    [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0,0,0,0,0,0],
+  ],
+  // Level 2
+  [
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0],
+    [0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0],
+    [0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,1,1,0,0,2,2,0,0,0,0,0,0,0,0,0,0,2,2,0,0,1,1,0,0],
+    [0,0,0,0,0,0,2,2,0,0,1,1,0,0,1,1,0,0,2,2,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],
+    [0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0],
+    [0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0,0,0,0,0,0],
+  ],
+  // Level 3
+  [
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,1,1,0,0,1,1,0,0,0,0,0,0,1,1,0,0,1,1,1,1,0,0],
+    [0,0,1,1,1,1,0,0,1,1,0,0,0,0,0,0,1,1,0,0,1,1,1,1,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,2,2,0,0,0,0,1,1,0,0,0,0,2,2,0,0,0,0,0,0],
+    [0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,0,0,2,2,0,0,0,0,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,1,1,0,0,0,0,0,0,1,1,0,0,1,1,0,0,0,0,0,0,1,1,0,0],
+    [0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,1,1,0,0,0,0,0,0,7,7,0,0,0,0,0,0,1,1,0,0,0,0],
+    [0,0,0,0,1,1,0,0,0,0,0,0,7,7,0,0,0,0,0,0,1,1,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],
+    [0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,1,1,0,0],
+    [0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],
+    [0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0],
+    [0,0,0,0,2,2,0,0,1,1,0,0,0,0,0,0,1,1,0,0,2,2,0,0,0,0],
+    [0,0,0,0,2,2,0,0,0,0,0,0,1,1,0,0,0,0,0,0,2,2,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,1,1,1,1,0,0,1,1,0,0,0,0,0,0,1,1,0,0,1,1,1,1,0,0],
+    [0,0,1,1,1,1,0,0,1,1,0,0,0,0,0,0,1,1,0,0,1,1,1,1,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0,0,0,0,0,0],
+  ],
+];
+
+// ============================================================
+//  GAME STATE
+// ============================================================
+const game = {
+  grid: [],
+  player: null,
+  enemies: [],
+  bullets: [],
+  particles: [],
+  spawnQueue: 0,
+  spawnTimer: 0,
+  level: 0,
+  score: 0,
+  lives: 3,
+  maxEnemies: 20,
+  enemiesAlive: 0,
+  enemiesSpawned: 0,
+  running: false,
+  paused: false,
+  gameOver: false,
+  won: false,
+  keys: {},
+  baseAlive: true,
+  cycle: 0,
+  screenShake: 0,
+};
+
+// ============================================================
+//  TANK CLASS
+// ============================================================
+class Tank {
+  constructor(col, row, dir, isPlayer) {
+    this.col = col;
+    this.row = row;
+    this.x = col * CELL;
+    this.y = row * CELL;
+    this.dir = dir;           // 0=up,1=right,2=down,3=left
+    this.nextDir = dir;
+    this.speed = isPlayer ? 1.5 : 1.0;
+    this.size = CELL * 2;    // tanks are 2x2 cells
+    this.isPlayer = isPlayer;
+    this.alive = true;
+    this.cooldown = 0;
+    this.fireRate = isPlayer ? 15 : 40;
+    this.moveTimer = 0;
+    this.moveInterval = isPlayer ? 3 : 5;
+    this.hp = isPlayer ? 1 : 1;
+    this.animFrame = 0;
+    this.trackOffset = 0;
+  }
+
+  get cx() { return this.x + this.size / 2; }
+  get cy() { return this.y + this.size / 2; }
+  get gridCol() { return Math.round(this.x / CELL); }
+  get gridRow() { return Math.round(this.y / CELL); }
+
+  canMoveTo(nx, ny) {
+    const s = this.size;
+    // Check bounds
+    if (nx < 0 || ny < 0 || nx + s > PLAY_W || ny + s > PLAY_H) return false;
+
+    // Check grid collision
+    const c1 = Math.floor(nx / CELL);
+    const r1 = Math.floor(ny / CELL);
+    const c2 = Math.floor((nx + s - 1) / CELL);
+    const r2 = Math.floor((ny + s - 1) / CELL);
+
+    for (let r = r1; r <= r2; r++) {
+      for (let c = c1; c <= c2; c++) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;
+        const tile = game.grid[r][c];
+        if (tile === T.BRICK || tile === T.STEEL || tile === T.BASE) return false;
+      }
+    }
+
+    // Check collision with other tanks
+    const others = this.isPlayer ? game.enemies : [game.player, ...game.enemies];
+    for (const t of others) {
+      if (!t || !t.alive || t === this) continue;
+      if (nx < t.x + t.size && nx + s > t.x &&
+          ny < t.y + t.size && ny + s > t.y) return false;
+    }
+
+    return true;
+  }
+
+  move() {
+    if (!this.alive) return;
+    this.moveTimer++;
+    if (this.moveTimer < this.moveInterval) return;
+    this.moveTimer = 0;
+
+    this.dir = this.nextDir;
+    this.trackOffset = (this.trackOffset + 1) % 4;
+
+    let dx = 0, dy = 0;
+    const step = 2; // pixel step
+    switch (this.dir) {
+      case 0: dy = -step; break;
+      case 1: dx = step; break;
+      case 2: dy = step; break;
+      case 3: dx = -step; break;
+    }
+
+    const nx = this.x + dx;
+    const ny = this.y + dy;
+
+    if (this.canMoveTo(nx, ny)) {
+      this.x = nx;
+      this.y = ny;
+      this.col = Math.round(this.x / CELL);
+      this.row = Math.round(this.y / CELL);
+    } else if (this.isPlayer) {
+      // Try aligning to grid when hitting something
+      const alignedX = Math.round(this.x / CELL) * CELL;
+      const alignedY = Math.round(this.y / CELL) * CELL;
+      if (dx !== 0 && this.canMoveTo(alignedX, this.y)) this.x = alignedX;
+      if (dy !== 0 && this.canMoveTo(this.x, alignedY)) this.y = alignedY;
+    }
+  }
+
+  fire() {
+    if (!this.alive || this.cooldown > 0) return;
+    this.cooldown = this.fireRate;
+    const cx = this.cx;
+    const cy = this.cy;
+    const bsize = 6;
+    let bx, by;
+
+    switch (this.dir) {
+      case 0: bx=cx-bsize/2; by=cy-this.size/2-bsize; break;
+      case 1: bx=cx+this.size/2; by=cy-bsize/2; break;
+      case 2: bx=cx-bsize/2; by=cy+this.size/2; break;
+      case 3: bx=cx-this.size/2-bsize; by=cy-bsize/2; break;
+    }
+
+    const b = new Bullet(bx, by, this.dir, this.isPlayer);
+    game.bullets.push(b);
+    return b;
+  }
+
+  takeDamage() {
+    this.hp--;
+    if (this.hp <= 0) {
+      this.alive = false;
+      spawnExplosion(this.cx, this.cy, 30);
+      game.screenShake = 8;
+      if (this.isPlayer) {
+        game.lives--;
+        updateUI();
+        if (game.lives <= 0) {
+          endGame(false);
+        }
+      } else {
+        game.score += 100;
+        updateUI();
+      }
+    }
+  }
+}
+
+// ============================================================
+//  BULLET CLASS
+// ============================================================
+class Bullet {
+  constructor(x, y, dir, isPlayer) {
+    this.x = x;
+    this.y = y;
+    this.dir = dir;
+    this.isPlayer = isPlayer;
+    this.speed = isPlayer ? 5 : 3;
+    this.size = 6;
+    this.alive = true;
+    this.width = (dir === 0 || dir === 2) ? 4 : 6;
+    this.height = (dir === 0 || dir === 2) ? 6 : 4;
+  }
+
+  update() {
+    if (!this.alive) return;
+    switch (this.dir) {
+      case 0: this.y -= this.speed; break;
+      case 1: this.x += this.speed; break;
+      case 2: this.y += this.speed; break;
+      case 3: this.x -= this.speed; break;
+    }
+
+    // Out of bounds
+    if (this.x < -10 || this.x > PLAY_W + 10 || this.y < -10 || this.y > PLAY_H + 10) {
+      this.alive = false;
+      return;
+    }
+
+    // Collision with walls
+    const cx = Math.floor((this.x + this.size/2) / CELL);
+    const cy = Math.floor((this.y + this.size/2) / CELL);
+    if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS) {
+      const tile = game.grid[cy][cx];
+      if (tile === T.BRICK) {
+        game.grid[cy][cx] = T.EMPTY;
+        this.alive = false;
+        spawnExplosion(cx*CELL + CELL/2, cy*CELL + CELL/2, 15);
+        game.screenShake = 3;
+        return;
+      }
+      if (tile === T.STEEL) {
+        this.alive = false;
+        spawnSparks(cx*CELL + CELL/2, cy*CELL + CELL/2);
+        game.screenShake = 2;
+        return;
+      }
+      if (tile === T.BASE) {
+        game.grid[cy][cx] = T.EMPTY;
+        game.baseAlive = false;
+        this.alive = false;
+        spawnExplosion(cx*CELL + CELL/2, cy*CELL + CELL/2, 40);
+        game.screenShake = 10;
+        endGame(false);
+        return;
+      }
+    }
+
+    // Collision with tanks
+    const targets = this.isPlayer ? game.enemies : (game.player ? [game.player] : []);
+    for (const t of targets) {
+      if (!t || !t.alive) continue;
+      if (this.x < t.x + t.size && this.x + this.size > t.x &&
+          this.y < t.y + t.size && this.y + this.size > t.y) {
+        this.alive = false;
+        t.takeDamage();
+        return;
+      }
+    }
+  }
+}
+
+// ============================================================
+//  ENEMY AI
+// ============================================================
+function updateEnemyAI(enemy) {
+  if (!enemy.alive) return;
+
+  // Random direction change
+  if (Math.random() < 0.01) {
+    enemy.nextDir = Math.floor(Math.random() * 4);
+  }
+
+  // Try to align to grid, then change direction
+  const gridX = Math.round(enemy.x / CELL) * CELL;
+  const gridY = Math.round(enemy.y / CELL) * CELL;
+  const aligned = Math.abs(enemy.x - gridX) < 2 && Math.abs(enemy.y - gridY) < 2;
+
+  if (aligned && Math.random() < 0.03) {
+    // Bias towards moving toward player
+    if (game.player && game.player.alive && Math.random() < 0.4) {
+      const dx = game.player.cx - enemy.cx;
+      const dy = game.player.cy - enemy.cy;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        enemy.nextDir = dx > 0 ? 1 : 3;
+      } else {
+        enemy.nextDir = dy > 0 ? 2 : 0;
+      }
+    } else {
+      enemy.nextDir = Math.floor(Math.random() * 4);
+    }
+  }
+
+  // Avoid reversing direction
+  if ((enemy.dir === 0 && enemy.nextDir === 2) ||
+      (enemy.dir === 2 && enemy.nextDir === 0) ||
+      (enemy.dir === 1 && enemy.nextDir === 3) ||
+      (enemy.dir === 3 && enemy.nextDir === 1)) {
+    enemy.nextDir = enemy.dir;
+  }
+
+  // Check if current direction is blocked, try to turn
+  if (aligned) {
+    let dx = 0, dy = 0;
+    switch (enemy.dir) {
+      case 0: dy = -2; break;
+      case 1: dx = 2; break;
+      case 2: dy = 2; break;
+      case 3: dx = -2; break;
+    }
+    if (!enemy.canMoveTo(enemy.x + dx, enemy.y + dy)) {
+      enemy.nextDir = Math.floor(Math.random() * 4);
+    }
+  }
+
+  // Shoot
+  if (Math.random() < 0.03) {
+    enemy.fire();
+  }
+}
+
+// ============================================================
+//  PARTICLES / EXPLOSIONS
+// ============================================================
+function spawnExplosion(x, y, size) {
+  const count = 12 + Math.floor(size / 3);
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 3;
+    const life = 20 + Math.random() * 20;
+    game.particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life, maxLife: life,
+      size: 2 + Math.random() * (size / 8),
+      type: 'explosion',
+      color: ['#ff4400','#ff8800','#ffcc00','#ffffff'][Math.floor(Math.random()*4)]
+    });
+  }
+  // Smoke
+  for (let i = 0; i < count/2; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.5 + Math.random() * 1.5;
+    game.particles.push({
+      x: x + (Math.random() - 0.5) * 10,
+      y: y + (Math.random() - 0.5) * 10,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 0.5,
+      life: 30 + Math.random() * 20,
+      maxLife: 50,
+      size: 3 + Math.random() * 5,
+      type: 'smoke',
+      color: '#666'
+    });
+  }
+}
+
+function spawnSparks(x, y) {
+  for (let i = 0; i < 6; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 3;
+    game.particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 10 + Math.random() * 8,
+      maxLife: 18,
+      size: 2,
+      type: 'spark',
+      color: '#ffffff'
+    });
+  }
+}
+
+// ============================================================
+//  DRAWING FUNCTIONS
+// ============================================================
+function drawGrid() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const tile = game.grid[r][c];
+      const x = c * CELL, y = r * CELL;
+      switch (tile) {
+        case T.BRICK:
+          drawBrick(x, y);
+          break;
+        case T.STEEL:
+          drawSteel(x, y);
+          break;
+        case T.BASE:
+          drawBase(x, y);
+          break;
+        case T.EMPTY:
+        default:
+          // Dark background
+          ctx.fillStyle = '#111';
+          ctx.fillRect(x, y, CELL, CELL);
+          break;
+      }
+    }
+  }
+}
+
+function drawBrick(x, y) {
+  const s = CELL / 2;
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      ctx.fillStyle = '#c0392b';
+      ctx.fillRect(x + i*s + 1, y + j*s + 1, s - 2, s - 2);
+      ctx.fillStyle = '#e74c3c';
+      ctx.fillRect(x + i*s + 1, y + j*s + 1, s - 2, 2);
+      ctx.fillRect(x + i*s + 1, y + j*s + 1, 2, s - 2);
+      ctx.fillStyle = '#a93226';
+      ctx.fillRect(x + i*s + 1, y + j*s + s/2 - 1, s - 2, 2);
+      ctx.fillRect(x + i*s + s/2 - 1, y + j*s + 1, 2, s - 2);
+    }
+  }
+}
+
+function drawSteel(x, y) {
+  ctx.fillStyle = '#7f8c8d';
+  ctx.fillRect(x, y, CELL, CELL);
+  ctx.fillStyle = '#95a5a6';
+  ctx.fillRect(x + 2, y + 2, CELL - 4, 3);
+  ctx.fillRect(x + 2, y + 2, 3, CELL - 4);
+  ctx.fillStyle = '#5a6c6d';
+  ctx.fillRect(x + CELL/2, y, 2, CELL);
+  ctx.fillRect(x, y + CELL/2, CELL, 2);
+  ctx.fillStyle = '#bdc3c7';
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      ctx.fillRect(x + 3 + i*6, y + 3 + j*6, 2, 2);
+    }
+  }
+}
+
+function drawBase(x, y) {
+  ctx.fillStyle = '#222';
+  ctx.fillRect(x, y, CELL, CELL);
+  // Eagle shape
+  const cx = x + CELL/2, cy = y + CELL/2;
+  ctx.fillStyle = '#f0c040';
+  // Body
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 8);
+  ctx.lineTo(cx + 8, cy + 2);
+  ctx.lineTo(cx + 4, cy + 8);
+  ctx.lineTo(cx - 4, cy + 8);
+  ctx.lineTo(cx - 8, cy + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#c0392b';
+  ctx.fillRect(cx - 1, cy - 6, 2, 5);
+  ctx.fillRect(cx - 4, cy - 2, 8, 2);
+}
+
+function drawTank(tank) {
+  if (!tank.alive) return;
+
+  const x = tank.x, y = tank.y, s = tank.size, d = tank.dir;
+  const cx = x + s/2, cy = y + s/2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(d * Math.PI / 2);
+
+  // Tracks
+  ctx.fillStyle = tank.isPlayer ? '#2c3e50' : '#4a3728';
+  ctx.fillRect(-s/2, -s/2, 5, s);  // left track
+  ctx.fillRect(s/2 - 5, -s/2, 5, s); // right track
+
+  // Track details
+  ctx.fillStyle = tank.isPlayer ? '#34495e' : '#5c4433';
+  const tOff = tank.trackOffset;
+  for (let i = 0; i < 4; i++) {
+    const ty = -s/2 + 4 + i * (s/4) + tOff % 4;
+    ctx.fillRect(-s/2 + 1, ty, 3, 2);
+    ctx.fillRect(s/2 - 4, ty, 3, 2);
+  }
+
+  // Body
+  ctx.fillStyle = tank.isPlayer ? '#3498db' : '#c0392b';
+  ctx.fillRect(-s/2 + 5, -s/2 + 4, s - 10, s - 8);
+
+  // Body detail
+  ctx.fillStyle = tank.isPlayer ? '#2980b9' : '#a93226';
+  ctx.fillRect(-s/2 + 6, -s/2 + 5, s - 12, s - 10);
+
+  // Turret circle
+  ctx.fillStyle = tank.isPlayer ? '#bdc3c7' : '#7f8c8d';
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Barrel
+  ctx.fillStyle = tank.isPlayer ? '#95a5a6' : '#5a6c6d';
+  ctx.fillRect(-3, -s/2 + 2, 6, s/2 - 4);
+
+  // Barrel highlight
+  ctx.fillStyle = tank.isPlayer ? '#bdc3c7' : '#7f8c8d';
+  ctx.fillRect(-2, -s/2 + 3, 4, 3);
+
+  ctx.restore();
+
+  // HP indicator for tough enemies
+  if (tank.hp > 1) {
+    ctx.fillStyle = '#e74c3c';
+    ctx.fillRect(x, y - 4, s, 3);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillRect(x, y - 4, s * (tank.hp / 3), 3);
+  }
+}
+
+function drawBullet(b) {
+  if (!b.alive) return;
+  ctx.fillStyle = b.isPlayer ? '#f1c40f' : '#e74c3c';
+  ctx.shadowColor = b.isPlayer ? '#f1c40f' : '#e74c3c';
+  ctx.shadowBlur = 8;
+  ctx.fillRect(b.x, b.y, b.size, b.size);
+  ctx.shadowBlur = 0;
+}
+
+function drawParticles() {
+  for (const p of game.particles) {
+    const alpha = p.life / p.maxLife;
+    ctx.globalAlpha = alpha;
+    if (p.type === 'smoke') {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (1 + (1 - alpha) * 2), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.type === 'spark') {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawUIOnCanvas() {
+  // Draw grid lines on empty areas
+  ctx.strokeStyle = '#1a1a1a';
+  ctx.lineWidth = 0.5;
+  for (let r = 0; r <= ROWS; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * CELL);
+    ctx.lineTo(PLAY_W, r * CELL);
+    ctx.stroke();
+  }
+  for (let c = 0; c <= COLS; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * CELL, 0);
+    ctx.lineTo(c * CELL, PLAY_H);
+    ctx.stroke();
+  }
+
+  if (game.paused && !game.gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, PLAY_W, PLAY_H);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 40px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('暂停', PLAY_W/2, PLAY_H/2);
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('按 P 继续', PLAY_W/2, PLAY_H/2 + 40);
+  }
+}
+
+// ============================================================
+//  GAME LOGIC
+// ============================================================
+function initLevel(levelIdx) {
+  game.level = levelIdx;
+  game.grid = LEVELS[levelIdx % LEVELS.length].map(row => [...row]);
+  game.enemies = [];
+  game.bullets = [];
+  game.particles = [];
+  game.spawnQueue = game.maxEnemies;
+  game.spawnTimer = 0;
+  game.enemiesAlive = 0;
+  game.enemiesSpawned = 0;
+  game.baseAlive = true;
+  game.gameOver = false;
+  game.won = false;
+  game.running = true;
+  game.paused = false;
+
+  // Place player at the bottom-center
+  const pCol = Math.floor(COLS / 2) - 1;
+  const pRow = ROWS - 3;
+  game.player = new Tank(pCol, pRow, 0, true);
+
+  document.getElementById('gameOverOverlay').classList.remove('show');
+  updateUI();
+}
+
+function spawnEnemy() {
+  if (game.spawnQueue <= 0 || game.enemiesAlive >= 4) return;
+
+  const spawnPoints = [
+    [4, 0],
+    [COLS - 6, 0],
+    [Math.floor(COLS / 2) - 1, 0],
+  ];
+
+  // Find an available spawn point
+  for (const [sc, sr] of spawnPoints) {
+    const tempTank = new Tank(sc, sr, 2, false);
+    if (tempTank.canMoveTo(sc * CELL, sr * CELL)) {
+      const enemy = new Tank(sc, sr, 2, false);
+      enemy.speed = 0.8 + Math.random() * 0.4;
+      enemy.fireRate = 30 + Math.floor(Math.random() * 30);
+      if (game.level >= 2 && Math.random() < 0.3) {
+        enemy.hp = 2;
+      }
+      if (game.level >= 3 && Math.random() < 0.2) {
+        enemy.hp = 3;
+      }
+      game.enemies.push(enemy);
+      game.enemiesAlive++;
+      game.enemiesSpawned++;
+      game.spawnQueue--;
+      spawnExplosion(sc * CELL + CELL, sr * CELL + CELL, 20);
+      return;
+    }
+  }
+}
+
+function update() {
+  if (!game.running || game.paused || game.gameOver) return;
+
+  game.cycle++;
+
+  // Player input
+  if (game.player && game.player.alive) {
+    let newDir = game.player.dir;
+    if (game.keys['ArrowUp'] || game.keys['w'] || game.keys['W']) newDir = 0;
+    else if (game.keys['ArrowRight'] || game.keys['d'] || game.keys['D']) newDir = 1;
+    else if (game.keys['ArrowDown'] || game.keys['s'] || game.keys['S']) newDir = 2;
+    else if (game.keys['ArrowLeft'] || game.keys['a'] || game.keys['A']) newDir = 3;
+
+    game.player.nextDir = newDir;
+    game.player.move();
+
+    if (game.player.cooldown > 0) game.player.cooldown--;
+    if (game.keys[' '] || game.keys['j'] || game.keys['J']) {
+      game.player.fire();
+    }
+  } else if (!game.player || !game.player.alive) {
+    // Respawn player if lives remain
+    if (game.lives > 0 && game.cycle % 120 === 0) {
+      const pCol = Math.floor(COLS / 2) - 1;
+      const pRow = ROWS - 3;
+      const newPlayer = new Tank(pCol, pRow, 0, true);
+      if (newPlayer.canMoveTo(pCol * CELL, pRow * CELL)) {
+        game.player = newPlayer;
+        spawnExplosion(pCol * CELL + CELL, pRow * CELL + CELL, 25);
+      }
+    }
+  }
+
+  // Enemy AI and movement
+  for (const enemy of game.enemies) {
+    if (!enemy.alive) continue;
+    updateEnemyAI(enemy);
+    enemy.move();
+    if (enemy.cooldown > 0) enemy.cooldown--;
+  }
+
+  // Spawn enemies
+  if (game.spawnQueue > 0 && game.enemiesAlive < 4) {
+    game.spawnTimer++;
+    if (game.spawnTimer > 60) {
+      game.spawnTimer = 0;
+      spawnEnemy();
+    }
+  }
+
+  // Update bullets
+  for (const b of game.bullets) {
+    b.update();
+  }
+  game.bullets = game.bullets.filter(b => b.alive);
+
+  // Remove dead enemies
+  game.enemies = game.enemies.filter(e => e.alive || false);
+  game.enemiesAlive = game.enemies.filter(e => e.alive).length;
+
+  // Update particles
+  for (const p of game.particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    if (p.type === 'smoke') {
+      p.vy -= 0.02;
+    }
+  }
+  game.particles = game.particles.filter(p => p.life > 0);
+
+  // Check win condition
+  if (game.spawnQueue <= 0 && game.enemiesAlive <= 0) {
+    if (game.level < LEVELS.length - 1) {
+      // Next level
+      setTimeout(() => {
+        if (!game.gameOver) {
+          game.level++;
+          initLevel(game.level);
+        }
+      }, 1500);
+      game.running = false; // pause briefly
+    } else {
+      endGame(true);
+    }
+  }
+
+  // Screen shake decay
+  if (game.screenShake > 0) game.screenShake -= 0.5;
+  if (game.screenShake < 0) game.screenShake = 0;
+
+  updateUI();
+}
+
+function endGame(won) {
+  game.gameOver = true;
+  game.running = false;
+  game.won = won;
+  const overlay = document.getElementById('gameOverOverlay');
+  const title = document.getElementById('overlayTitle');
+  const score = document.getElementById('overlayScore');
+  const btn = document.getElementById('restartBtn');
+
+  if (won) {
+    title.textContent = '胜利！';
+    title.className = 'win';
+    score.textContent = `最终得分: ${game.score}`;
+    btn.style.background = '#2ecc71';
+  } else {
+    title.textContent = 'GAME OVER';
+    title.className = '';
+    score.textContent = `得分: ${game.score}`;
+    btn.style.background = '#e74c3c';
+  }
+  overlay.classList.add('show');
+}
+
+function restartGame() {
+  game.score = 0;
+  game.lives = 3;
+  game.level = 0;
+  initLevel(0);
+}
+
+// ============================================================
+//  UI UPDATE
+// ============================================================
+function updateUI() {
+  document.getElementById('scoreDisplay').textContent = game.score;
+  document.getElementById('levelDisplay').textContent = `LEVEL ${game.level + 1}`;
+  document.getElementById('stageDisplay').textContent = game.level + 1;
+  document.getElementById('enemyDisplay').textContent = `ENEMIES: ${game.enemies.filter(e => e.alive).length}`;
+
+  const remaining = game.spawnQueue + game.enemiesAlive;
+  document.getElementById('remainingDisplay').textContent = remaining;
+
+  let hearts = '';
+  for (let i = 0; i < game.lives; i++) hearts += '❤';
+  if (game.lives <= 0) hearts = '💀';
+  document.getElementById('livesDisplay').textContent = hearts || '💀';
+}
+
+// ============================================================
+//  RENDER
+// ============================================================
+function render() {
+  ctx.save();
+
+  // Screen shake
+  if (game.screenShake > 0) {
+    const sx = (Math.random() - 0.5) * game.screenShake;
+    const sy = (Math.random() - 0.5) * game.screenShake;
+    ctx.translate(sx, sy);
+  }
+
+  // Clear
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, PLAY_W, PLAY_H);
+
+  // Draw grid
+  drawGrid();
+
+  // Draw tanks
+  if (game.player) drawTank(game.player);
+  for (const enemy of game.enemies) drawTank(enemy);
+
+  // Draw bullets
+  for (const b of game.bullets) drawBullet(b);
+
+  // Draw particles
+  drawParticles();
+
+  // Draw UI overlays
+  drawUIOnCanvas();
+
+  ctx.restore();
+}
+
+// ============================================================
+//  GAME LOOP
+// ============================================================
+let lastTime = 0;
+const TICK_RATE = 1000 / 60;
+let accumulator = 0;
+
+function gameLoop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const delta = timestamp - lastTime;
+  lastTime = timestamp;
+  accumulator += delta;
+
+  while (accumulator >= TICK_RATE) {
+    update();
+    accumulator -= TICK_RATE;
+  }
+
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+//  INPUT HANDLING
+// ============================================================
+document.addEventListener('keydown', (e) => {
+  game.keys[e.key] = true;
+
+  if (e.key === 'p' || e.key === 'P') {
+    if (!game.gameOver) game.paused = !game.paused;
+  }
+  if (e.key === 'r' || e.key === 'R') {
+    if (game.gameOver) restartGame();
+  }
+  // Prevent scrolling with arrow keys
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) {
+    e.preventDefault();
+  }
+});
+
+document.addEventListener('keyup', (e) => {
+  game.keys[e.key] = false;
+});
+
+document.getElementById('restartBtn').addEventListener('click', restartGame);
+
+// ============================================================
+//  START THE GAME
+// ============================================================
+initLevel(0);
+requestAnimationFrame(gameLoop);
+
+</script>
+</body>
+</html>
